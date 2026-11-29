@@ -48,6 +48,9 @@ class Business(TimestampMixin, Base):
     products: Mapped[list["Product"]] = relationship(
         back_populates="business", cascade="all, delete-orphan"
     )
+    services: Mapped[list["Service"]] = relationship(
+        back_populates="business", cascade="all, delete-orphan"
+    )
     sales: Mapped[list["Sale"]] = relationship(
         back_populates="business", cascade="all, delete-orphan"
     )

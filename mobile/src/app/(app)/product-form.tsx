@@ -31,7 +31,7 @@ export default function ProductFormScreen() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { business } = useAuth();
+  const { business, hasInventory } = useAuth();
   const { canManage } = useBusinessRole();
   const editing = Boolean(id);
   const [sku, setSku] = useState('');
@@ -46,7 +46,7 @@ export default function ProductFormScreen() {
   const product = useQuery({
     queryKey: ['product', business?.id, id],
     queryFn: () => api.products.get(business!.id, id!),
-    enabled: Boolean(business && id),
+    enabled: Boolean(business && id) && hasInventory,
   });
 
   useEffect(() => {
@@ -150,6 +150,19 @@ export default function ProductFormScreen() {
           icon="lock-closed-outline"
           title="Owner or admin only"
           body="Ask an owner or admin to manage products."
+        />
+      </Screen>
+    );
+  }
+
+  if (!hasInventory) {
+    return (
+      <Screen>
+        <Header title={editing ? 'Edit product' : 'New product'} />
+        <EmptyState
+          icon="sparkles-outline"
+          title="Stock is off"
+          body="Change this business type to Stock or Both in settings to manage products."
         />
       </Screen>
     );

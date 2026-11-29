@@ -86,8 +86,11 @@ class SaleItem(Base):
     sale_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("sales.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    product_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("products.id", ondelete="RESTRICT"), index=True, nullable=False
+    product_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("products.id", ondelete="RESTRICT"), index=True, nullable=True
+    )
+    service_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("services.id", ondelete="RESTRICT"), index=True, nullable=True
     )
     product_name: Mapped[str] = mapped_column(String(255), nullable=False)
     quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)

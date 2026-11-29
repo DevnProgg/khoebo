@@ -8,6 +8,7 @@ export type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expens
 export type StockMovementType = 'in' | 'out' | 'adjustment';
 export type ReminderType = 'low_stock' | 'record_sales' | 'inventory_count' | 'custom';
 export type ReminderFrequency = 'once' | 'daily' | 'weekly' | 'monthly';
+export type BusinessModel = 'stock' | 'service' | 'hybrid';
 
 export interface User {
   id: ID;
@@ -29,6 +30,7 @@ export interface Business {
   name: string;
   slug: string;
   currency: string;
+  business_model: BusinessModel;
   owner_id: ID;
   created_at: string;
 }
@@ -56,6 +58,17 @@ export interface Product {
   updated_at: string;
 }
 
+export interface Service {
+  id: ID;
+  business_id: ID;
+  name: string;
+  description: string | null;
+  unit_price: Decimal;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface StockMovement {
   id: ID;
   product_id: ID;
@@ -71,7 +84,8 @@ export interface StockMovement {
 
 export interface SaleItem {
   id: ID;
-  product_id: ID;
+  product_id: ID | null;
+  service_id: ID | null;
   product_name: string;
   quantity: Decimal;
   unit_price: Decimal;

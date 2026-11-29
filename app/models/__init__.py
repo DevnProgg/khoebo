@@ -12,6 +12,7 @@ from app.models.enums import (
 from app.models.inventory import Product, StockMovement
 from app.models.reminder import Reminder
 from app.models.sales import Sale, SaleItem
+from app.models.services import Service
 from app.models.user import RefreshToken, User
 
 __all__ = [
@@ -32,6 +33,7 @@ __all__ = [
     "Sale",
     "SaleItem",
     "SaleStatus",
+    "Service",
     "StockMovement",
     "StockMovementType",
     "User",

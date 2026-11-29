@@ -14,10 +14,13 @@ import {
   ScalePressable,
   Screen,
   SectionHeader,
+  Segmented,
   TextField,
 } from '../../../components/ui';
 import { useBusinessRole } from '../../../hooks/useBusinessRole';
 import { titleCase } from '../../../lib/format';
+import type { BusinessModel } from '../../../lib/types';
+import { modelLabel } from '../business-form';
 import { colors, radius, spacing, type } from '../../../lib/theme';
 import { useAuth } from '../../../providers/AuthProvider';
 import { useToast } from '../../../providers/ToastProvider';
@@ -36,15 +39,22 @@ export default function BusinessSettingsScreen() {
   const { role, isOwner, canManage } = useBusinessRole();
   const { t } = useLanguage();
   const [name, setName] = useState(business?.name ?? '');
+  const [businessModel, setBusinessModel] = useState<BusinessModel>(
+    business?.business_model ?? 'stock',
+  );
   const currency = 'LSL';
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setName(business?.name ?? '');
-  }, [business?.id, business?.name, business?.currency]);
+    setBusinessModel(business?.business_model ?? 'stock');
+  }, [business?.id, business?.name, business?.currency, business?.business_model]);
 
   const dirty =
-    business && (name.trim() !== business.name || currency.toUpperCase() !== business.currency);
+    business &&
+    (name.trim() !== business.name ||
+      currency.toUpperCase() !== business.currency ||
+      businessModel !== business.business_model);
 
   const save = async () => {
     if (!business) return;
@@ -57,6 +67,7 @@ export default function BusinessSettingsScreen() {
       await updateBusiness(business.id, {
         name: name.trim(),
         currency,
+        business_model: businessModel,
       });
       toast.show('Business updated');
     } catch (error) {
@@ -103,7 +114,7 @@ export default function BusinessSettingsScreen() {
                 </View>
                 <Text style={styles.heroName}>{business.name}</Text>
                 <Text style={styles.heroMeta}>
-                  LSL · {titleCase(role ?? 'member')}
+                  LSL · {modelLabel(business.business_model)} · {titleCase(role ?? 'member')}
                 </Text>
                 <View style={styles.slug}>
                   <Ionicons name="link-outline" size={13} color={colors.inkMuted} />
@@ -122,6 +133,21 @@ export default function BusinessSettingsScreen() {
                   placeholder={t('yourBusiness')}
                   icon="storefront-outline"
                 />
+                <View style={styles.modelWrap}>
+                  <Text style={styles.fieldLabel}>Business type</Text>
+                  <Segmented
+                    value={businessModel}
+                    onChange={setBusinessModel}
+                    options={[
+                      { label: 'Stock', value: 'stock' },
+                      { label: 'Service', value: 'service' },
+                      { label: 'Both', value: 'hybrid' },
+                    ]}
+                  />
+                  <Text style={styles.fieldHelper}>
+                    Controls what you can sell and which catalogs appear.
+                  </Text>
+                </View>
                 <View style={styles.currencyWrap}>
                   <TextField
                     label={t('currencyCode')}
@@ -142,6 +168,8 @@ export default function BusinessSettingsScreen() {
               <Card>
                 <Text style={styles.readonlyLabel}>{t('businessName')}</Text>
                 <Text style={styles.readonlyValue}>{business.name}</Text>
+                <Text style={[styles.readonlyLabel, { marginTop: spacing.md }]}>Business type</Text>
+                <Text style={styles.readonlyValue}>{modelLabel(business.business_model)}</Text>
                 <Text style={[styles.readonlyLabel, { marginTop: spacing.md }]}>{t('currencyCode')}</Text>
                 <Text style={styles.readonlyValue}>LSL</Text>
                 <View style={styles.note}>
@@ -183,7 +211,9 @@ export default function BusinessSettingsScreen() {
               </View>
               <View style={styles.flex}>
                 <Text style={styles.businessName}>{item.name}</Text>
-                <Text style={styles.businessMeta}>LSL</Text>
+                <Text style={styles.businessMeta}>
+                  LSL · {modelLabel(item.business_model)}
+                </Text>
               </View>
               {item.id === business?.id ? (
                 <Badge label={t('active')} tone="primary" icon="checkmark" />
@@ -280,6 +310,19 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: spacing.lg,
+  },
+  modelWrap: {
+    gap: spacing.sm,
+  },
+  fieldLabel: {
+    ...type.small,
+    color: colors.inkSoft,
+    fontWeight: '600',
+  },
+  fieldHelper: {
+    ...type.small,
+    color: colors.inkMuted,
+    fontSize: 12,
   },
   currencyWrap: {
     gap: spacing.sm,

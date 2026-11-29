@@ -42,11 +42,50 @@ import { CURRENCY_CODE, colors, radius, shadow, spacing, type } from '../../../l
 import { useAuth } from '../../../providers/AuthProvider';
 import { useToast } from '../../../providers/ToastProvider';
 import { useLanguage } from '../../../providers/LanguageProvider';
-import type { PaymentMethod, Product, Sale } from '../../../lib/types';
+import type { PaymentMethod, Product, Sale, Service } from '../../../lib/types';
 
-interface CartLine {
-  product: Product;
-  quantity: number;
+type CatalogItem =
+  | { kind: 'product'; product: Product }
+  | { kind: 'service'; service: Service };
+
+type CartLine =
+  | { kind: 'product'; product: Product; quantity: number }
+  | { kind: 'service'; service: Service; quantity: number };
+
+function catalogKey(item: CatalogItem): string {
+  return item.kind === 'product' ? `product:${item.product.id}` : `service:${item.service.id}`;
+}
+
+function lineKey(line: CartLine): string {
+  return line.kind === 'product' ? `product:${line.product.id}` : `service:${line.service.id}`;
+}
+
+function catalogName(item: CatalogItem): string {
+  return item.kind === 'product' ? item.product.name : item.service.name;
+}
+
+function catalogPrice(item: CatalogItem): number {
+  return toNumber(item.kind === 'product' ? item.product.unit_price : item.service.unit_price);
+}
+
+function catalogMeta(item: CatalogItem): string {
+  return item.kind === 'product' ? item.product.sku : 'Service';
+}
+
+function catalogStock(item: CatalogItem): number {
+  return item.kind === 'product' ? toNumber(item.product.stock_quantity) : Number.POSITIVE_INFINITY;
+}
+
+function catalogIcon(item: CatalogItem): 'pricetag-outline' | 'sparkles-outline' {
+  return item.kind === 'product' ? 'pricetag-outline' : 'sparkles-outline';
+}
+
+function linePrice(line: CartLine): number {
+  return toNumber(line.kind === 'product' ? line.product.unit_price : line.service.unit_price);
+}
+
+function lineName(line: CartLine): string {
+  return line.kind === 'product' ? line.product.name : line.service.name;
 }
 
 export default function SellScreen() {
@@ -54,7 +93,7 @@ export default function SellScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { business } = useAuth();
+  const { business, hasInventory, hasServices } = useAuth();
   const { t } = useLanguage();
   const paymentMethods = [
     { label: t('cash'), value: 'cash' as PaymentMethod, icon: 'cash-outline' as const },
@@ -77,22 +116,38 @@ export default function SellScreen() {
   const products = useQuery({
     queryKey: ['products', business?.id],
     queryFn: () => api.products.list(business!.id),
-    enabled: Boolean(business),
+    enabled: Boolean(business) && hasInventory,
+  });
+  const services = useQuery({
+    queryKey: ['services', business?.id],
+    queryFn: () => api.services.list(business!.id),
+    enabled: Boolean(business) && hasServices,
   });
 
   const currency = CURRENCY_CODE;
+  const catalog = useMemo<CatalogItem[]>(() => [
+    ...(hasInventory ? (products.data ?? []).map((product): CatalogItem => ({ kind: 'product', product })) : []),
+    ...(hasServices ? (services.data ?? []).map((service): CatalogItem => ({ kind: 'service', service })) : []),
+  ], [hasInventory, hasServices, products.data, services.data]);
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const list = products.data ?? [];
-    if (!term) return list;
-    return list.filter(
-      (product) =>
-        product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term),
+    if (!term) return catalog;
+    return catalog.filter(
+      (item) =>
+        catalogName(item).toLowerCase().includes(term) ||
+        catalogMeta(item).toLowerCase().includes(term),
     );
-  }, [products.data, search]);
+  }, [catalog, search]);
+
+  const loading = (hasInventory && products.isLoading) || (hasServices && services.isLoading);
+  const catalogError = hasInventory ? products.error : services.error;
+  const refetchCatalog = () => {
+    if (hasInventory) void products.refetch();
+    if (hasServices) void services.refetch();
+  };
 
   const subtotal = cart.reduce(
-    (sum, line) => sum + toNumber(line.product.unit_price) * line.quantity,
+    (sum, line) => sum + linePrice(line) * line.quantity,
     0,
   );
   const discountValue = Math.min(Math.max(Number.parseFloat(discount) || 0, 0), subtotal);
@@ -130,31 +185,34 @@ export default function SellScreen() {
     Haptics.selectionAsync().catch(() => undefined);
   };
 
-  const addToCart = (product: Product) => {
-    const stock = toNumber(product.stock_quantity);
+  const addToCart = (item: CatalogItem) => {
+    const stock = catalogStock(item);
+    const key = catalogKey(item);
     setCart((current) => {
-      const existing = current.find((line) => line.product.id === product.id);
+      const existing = current.find((line) => lineKey(line) === key);
       if (existing) {
         if (existing.quantity >= stock) {
           toast.show(t('noMoreStock'), 'error');
           return current;
         }
         return current.map((line) =>
-          line.product.id === product.id ? { ...line, quantity: line.quantity + 1 } : line,
+          lineKey(line) === key ? { ...line, quantity: line.quantity + 1 } : line,
         );
       }
-      return [...current, { product, quantity: 1 }];
+      return item.kind === 'product'
+        ? [...current, { kind: 'product', product: item.product, quantity: 1 }]
+        : [...current, { kind: 'service', service: item.service, quantity: 1 }];
     });
   };
 
-  const changeQuantity = (productId: string, delta: number) => {
+  const changeQuantity = (key: string, delta: number) => {
     setCart((current) =>
       current
         .map((line) => {
-          if (line.product.id !== productId) return line;
-          const stock = toNumber(line.product.stock_quantity);
-          const next = Math.min(line.quantity + delta, stock);
-          return { ...line, quantity: next };
+          if (lineKey(line) !== key) return line;
+          const stock =
+            line.kind === 'product' ? toNumber(line.product.stock_quantity) : Number.POSITIVE_INFINITY;
+          return { ...line, quantity: Math.min(line.quantity + delta, stock) };
         })
         .filter((line) => line.quantity > 0),
     );
@@ -180,6 +238,7 @@ export default function SellScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['products', business?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['services', business?.id] }),
         queryClient.invalidateQueries({ queryKey: ['overview'] }),
         queryClient.invalidateQueries({ queryKey: ['sales-recent', business?.id] }),
         queryClient.invalidateQueries({ queryKey: ['sales', business?.id] }),
@@ -198,11 +257,19 @@ export default function SellScreen() {
       }
     }
     sale.mutate({
-      items: cart.map((line) => ({
-        product_id: line.product.id,
-        quantity: line.quantity,
-        unit_price: toNumber(line.product.unit_price),
-      })),
+      items: cart.map((line) =>
+        line.kind === 'product'
+          ? {
+              product_id: line.product.id,
+              quantity: line.quantity,
+              unit_price: toNumber(line.product.unit_price),
+            }
+          : {
+              service_id: line.service.id,
+              quantity: line.quantity,
+              unit_price: toNumber(line.service.unit_price),
+            },
+      ),
       customer_name: customerName.trim() || null,
       discount_amount: discountValue,
       tax_rate: Number.parseFloat(taxRate) || 0,
@@ -243,7 +310,7 @@ export default function SellScreen() {
       <View style={styles.searchWrap}>
         <TextField
           icon="search-outline"
-          placeholder="Search products or SKU"
+          placeholder={hasServices && hasInventory ? 'Search products or services' : hasServices ? 'Search services' : 'Search products or SKU'}
           value={search}
           onChangeText={setSearch}
           autoCapitalize="none"
@@ -251,40 +318,58 @@ export default function SellScreen() {
         />
       </View>
 
-      {products.isLoading ? (
+      {loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.primary} />
         </View>
-      ) : products.isError ? (
-        <ErrorState message={products.error.message} onRetry={() => products.refetch()} />
+      ) : catalogError ? (
+        <ErrorState message={catalogError.message} onRetry={refetchCatalog} />
       ) : (
         <FlatList
           data={filtered}
-          keyExtractor={(item) => item.id}
+          keyExtractor={catalogKey}
           numColumns={2}
           columnWrapperStyle={styles.columns}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          refreshing={products.isRefetching}
-          onRefresh={() => products.refetch()}
+          refreshing={products.isRefetching || services.isRefetching}
+          onRefresh={refetchCatalog}
           ListEmptyComponent={
             <EmptyState
-              icon="cube-outline"
-              title={search ? 'No products found' : 'No products yet'}
+              icon={hasServices && !hasInventory ? 'sparkles-outline' : 'cube-outline'}
+              title={
+                search
+                  ? 'Nothing found'
+                  : hasServices && !hasInventory
+                    ? 'No services yet'
+                    : 'No products yet'
+              }
               body={
                 search
-                  ? 'Try a different name or SKU.'
-                  : 'Add your first product to start selling.'
+                  ? 'Try a different name.'
+                  : hasServices && !hasInventory
+                    ? 'Add your first service to start selling your work.'
+                    : 'Add your first product to start selling.'
               }
-              actionLabel={search ? undefined : 'Add product'}
-              onAction={search ? undefined : () => router.push('/(app)/product-form')}
+              actionLabel={search ? undefined : hasServices && !hasInventory ? 'Add service' : 'Add product'}
+              onAction={
+                search
+                  ? undefined
+                  : () =>
+                      router.push(
+                        (hasServices && !hasInventory
+                          ? '/(app)/service-form'
+                          : '/(app)/product-form') as never,
+                      )
+              }
             />
           }
           renderItem={({ item, index }) => {
-            const stock = toNumber(item.stock_quantity);
-            const inCart = cart.find((line) => line.product.id === item.id);
+            const stock = catalogStock(item);
+            const inCart = cart.find((line) => lineKey(line) === catalogKey(item));
             const outOfStock = stock <= 0;
+            const isService = item.kind === 'service';
             return (
               <Animated.View
                 entering={FadeInDown.delay(Math.min(index, 8) * 35).duration(300)}
@@ -302,7 +387,7 @@ export default function SellScreen() {
                   <View style={styles.productTop}>
                     <View style={styles.productIcon}>
                       <Ionicons
-                        name="pricetag-outline"
+                        name={catalogIcon(item)}
                         size={16}
                         color={outOfStock ? colors.inkMuted : colors.primary}
                       />
@@ -320,17 +405,21 @@ export default function SellScreen() {
                     )}
                   </View>
                   <Text style={styles.productName} numberOfLines={2}>
-                    {item.name}
+                    {catalogName(item)}
                   </Text>
                   <Text style={styles.productSku} numberOfLines={1}>
-                    {item.sku}
+                    {catalogMeta(item)}
                   </Text>
                   <View style={styles.productBottom}>
                     <Text style={styles.productPrice}>
-                      {formatMoney(item.unit_price, currency)}
+                      {formatMoney(catalogPrice(item), currency)}
                     </Text>
                     <Text style={[styles.productStock, outOfStock && styles.outOfStock]}>
-                      {outOfStock ? 'Out' : `${formatNumber(stock, stock % 1 ? 2 : 0)} left`}
+                      {isService
+                        ? 'Service'
+                        : outOfStock
+                          ? 'Out'
+                          : `${formatNumber(stock, stock % 1 ? 2 : 0)} left`}
                     </Text>
                   </View>
                 </ScalePressable>
@@ -396,20 +485,20 @@ export default function SellScreen() {
               <View style={styles.linesCard}>
                 {cart.map((line, index) => (
                   <View
-                    key={line.product.id}
+                    key={lineKey(line)}
                     style={[styles.line, index < cart.length - 1 && styles.lineBorder]}
                   >
                     <View style={styles.flex}>
                       <Text style={styles.lineName} numberOfLines={1}>
-                        {line.product.name}
+                        {lineName(line)}
                       </Text>
                       <Text style={styles.linePrice}>
-                        {formatMoney(line.product.unit_price, currency)} each
+                        {formatMoney(linePrice(line), currency)} each
                       </Text>
                     </View>
                     <View style={styles.stepper}>
                       <Pressable
-                        onPress={() => changeQuantity(line.product.id, -1)}
+                        onPress={() => changeQuantity(lineKey(line), -1)}
                         hitSlop={8}
                         style={styles.stepperButton}
                       >
@@ -417,7 +506,7 @@ export default function SellScreen() {
                       </Pressable>
                       <Text style={styles.stepperValue}>{line.quantity}</Text>
                       <Pressable
-                        onPress={() => changeQuantity(line.product.id, 1)}
+                        onPress={() => changeQuantity(lineKey(line), 1)}
                         hitSlop={8}
                         style={styles.stepperButton}
                       >
@@ -425,7 +514,7 @@ export default function SellScreen() {
                       </Pressable>
                     </View>
                     <Text style={styles.lineTotal}>
-                      {formatMoney(toNumber(line.product.unit_price) * line.quantity, currency)}
+                      {formatMoney(linePrice(line) * line.quantity, currency)}
                     </Text>
                   </View>
                 ))}

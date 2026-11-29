@@ -9,22 +9,41 @@ import {
   Header,
   Reveal,
   Screen,
+  Segmented,
   TextField,
 } from '../../components/ui';
 import { colors, radius, spacing, type } from '../../lib/theme';
+import type { BusinessModel } from '../../lib/types';
 import { useAuth } from '../../providers/AuthProvider';
 import { useToast } from '../../providers/ToastProvider';
+
+export function modelLabel(model: BusinessModel): string {
+  if (model === 'service') return 'Service';
+  if (model === 'hybrid') return 'Hybrid';
+  return 'Stock';
+}
+
+function modelDescription(model: BusinessModel): string {
+  if (model === 'service') return 'Sell services only. No stock or inventory tracking.';
+  if (model === 'hybrid') return 'Sell both stocked products and services.';
+  return 'Sell stocked products with inventory tracking.';
+}
 
 export default function BusinessFormScreen() {
   const router = useRouter();
   const toast = useToast();
   const { createBusiness } = useAuth();
   const [name, setName] = useState('');
+  const [businessModel, setBusinessModel] = useState<BusinessModel>('stock');
   const currency = 'LSL';
 
   const create = useMutation({
     mutationFn: () =>
-      createBusiness({ name: name.trim(), currency: currency.toUpperCase() }),
+      createBusiness({
+        name: name.trim(),
+        currency: currency.toUpperCase(),
+        business_model: businessModel,
+      }),
     onSuccess: (business) => {
       toast.show(`${business.name} is ready`);
       router.back();
@@ -55,7 +74,7 @@ export default function BusinessFormScreen() {
             </View>
             <Text style={styles.heroTitle}>{name.trim() || 'Your business'}</Text>
             <Text style={styles.heroMeta}>
-              {currency.toUpperCase()} · Ready to sell and keep books
+              {currency.toUpperCase()} · {modelLabel(businessModel)} business
             </Text>
           </Card>
         </Reveal>
@@ -71,6 +90,20 @@ export default function BusinessFormScreen() {
             autoFocus
             returnKeyType="next"
           />
+
+          <View style={styles.model}>
+            <Text style={styles.fieldLabel}>What kind of business is this?</Text>
+            <Segmented
+              value={businessModel}
+              onChange={setBusinessModel}
+              options={[
+                { label: 'Stock', value: 'stock' },
+                { label: 'Service', value: 'service' },
+                { label: 'Both', value: 'hybrid' },
+              ]}
+            />
+            <Text style={styles.helper}>{modelDescription(businessModel)}</Text>
+          </View>
 
           <View style={styles.currency}>
             <TextField
@@ -138,6 +171,14 @@ const styles = StyleSheet.create({
   form: {
     gap: spacing.lg,
     marginTop: spacing.xl,
+  },
+  model: {
+    gap: spacing.sm,
+  },
+  fieldLabel: {
+    ...type.small,
+    color: colors.inkSoft,
+    fontWeight: '600',
   },
   currency: {
     gap: spacing.sm,

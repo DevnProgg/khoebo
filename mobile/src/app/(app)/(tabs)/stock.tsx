@@ -50,7 +50,7 @@ export default function StockScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { business } = useAuth();
+  const { business, hasInventory } = useAuth();
   const { t } = useLanguage();
   const { canManage } = useBusinessRole();
   const [search, setSearch] = useState('');
@@ -65,7 +65,7 @@ export default function StockScreen() {
   const products = useQuery({
     queryKey: ['products', business?.id],
     queryFn: () => api.products.list(business!.id),
-    enabled: Boolean(business),
+    enabled: Boolean(business) && hasInventory,
   });
 
   const currency = CURRENCY_CODE;
@@ -192,6 +192,20 @@ export default function StockScreen() {
           body={t('stockSubtitle')}
           actionLabel={t('createBusiness')}
           onAction={() => router.push('/(app)/business-form?mode=create')}
+        />
+      </Screen>
+    );
+  }
+
+  if (!hasInventory) {
+    return (
+      <Screen bottomTab>
+        <EmptyState
+          icon="sparkles-outline"
+          title="No stock for this business"
+          body="This business sells services only. Manage them on the Services tab."
+          actionLabel="Go to services"
+          onAction={() => router.push('/(app)/(tabs)/services' as never)}
         />
       </Screen>
     );

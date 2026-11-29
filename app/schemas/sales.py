@@ -2,16 +2,23 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.enums import PaymentMethod, SaleStatus
 from app.schemas.common import Money, ORMModel, PositiveQuantity
 
 
 class SaleItemCreate(BaseModel):
-    product_id: uuid.UUID
+    product_id: uuid.UUID | None = None
+    service_id: uuid.UUID | None = None
     quantity: PositiveQuantity
     unit_price: Money | None = None
+
+    @model_validator(mode="after")
+    def require_one_reference(self) -> "SaleItemCreate":
+        if (self.product_id is None) == (self.service_id is None):
+            raise ValueError("Provide exactly one of product_id or service_id")
+        return self
 
 
 class SaleCreate(BaseModel):
@@ -26,7 +33,8 @@ class SaleCreate(BaseModel):
 
 class SaleItemOut(ORMModel):
     id: uuid.UUID
-    product_id: uuid.UUID
+    product_id: uuid.UUID | None
+    service_id: uuid.UUID | None
     product_name: str
     quantity: PositiveQuantity
     unit_price: Money

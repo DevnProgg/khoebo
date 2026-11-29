@@ -37,11 +37,16 @@ import { useLanguage } from '../../../providers/LanguageProvider';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { user, business } = useAuth();
+  const { user, business, hasInventory, hasServices } = useAuth();
   const { t } = useLanguage();
   const quickActions = [
     { title: t('newSale'), subtitle: t('takeAnOrder'), icon: 'cart-outline' as const, href: '/(app)/(tabs)/sell' },
-    { title: t('addStock'), subtitle: t('newProduct'), icon: 'cube-outline' as const, href: '/(app)/product-form' },
+    ...(hasInventory
+      ? [{ title: t('addStock'), subtitle: t('newProduct'), icon: 'cube-outline' as const, href: '/(app)/product-form' }]
+      : []),
+    ...(hasServices
+      ? [{ title: 'Add service', subtitle: 'Offer something you do', icon: 'sparkles-outline' as const, href: '/(app)/service-form' }]
+      : []),
     { title: t('addExpense'), subtitle: t('recordSpending'), icon: 'receipt-outline' as const, href: '/(app)/expense-form' },
     { title: t('analytics'), subtitle: t('seeYourTrends'), icon: 'bar-chart-outline' as const, href: '/(app)/analytics' },
   ];
@@ -61,7 +66,7 @@ export default function HomeScreen() {
   const lowStock = useQuery({
     queryKey: ['products-low', business?.id],
     queryFn: () => api.products.list(business!.id, { low_stock_only: true }),
-    enabled: Boolean(business),
+    enabled: Boolean(business) && hasInventory,
   });
   const recentSales = useQuery({
     queryKey: ['sales-recent', business?.id],
@@ -142,7 +147,7 @@ export default function HomeScreen() {
           <Card padded={false}>
             {[
               { icon: 'cart-outline' as const, title: 'Fast sales', body: 'Take orders and get paid in seconds.' },
-              { icon: 'cube-outline' as const, title: 'Live stock', body: 'Know what is on hand and what is running low.' },
+              { icon: 'sparkles-outline' as const, title: 'Stock & services', body: 'Sell products, services, or both in one place.' },
               { icon: 'book-outline' as const, title: 'Clean books', body: 'Every sale and expense posts automatically.' },
             ].map((item, index) => (
               <View

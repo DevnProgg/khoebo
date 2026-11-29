@@ -7,6 +7,7 @@ import type {
   Account,
   AnalyticsOverview,
   Business,
+  BusinessModel,
   DueReminder,
   Expense,
   IncomeStatement,
@@ -22,6 +23,7 @@ import type {
   Sale,
   SaleStatus,
   SalesSummary,
+  Service,
   StockMovement,
   StockMovementType,
   TokenPair,
@@ -329,11 +331,15 @@ export interface ProductInput {
   low_stock_threshold?: number;
 }
 
-export interface SaleItemInput {
-  product_id: string;
-  quantity: number;
+export interface ServiceInput {
+  name: string;
+  description?: string | null;
   unit_price?: number;
 }
+
+export type SaleItemInput =
+  | { product_id: string; quantity: number; unit_price?: number }
+  | { service_id: string; quantity: number; unit_price?: number };
 
 export interface SaleInput {
   items: SaleItemInput[];
@@ -379,10 +385,12 @@ export const api = {
   businesses: {
     list: () => request<Business[]>('/businesses'),
     get: (businessId: string) => request<Business>(`/businesses/${businessId}`),
-    create: (payload: { name: string; currency: string }) =>
+    create: (payload: { name: string; currency: string; business_model?: BusinessModel }) =>
       request<Business>('/businesses', { method: 'POST', body: payload }),
-    update: (businessId: string, payload: { name?: string; currency?: string }) =>
-      request<Business>(`/businesses/${businessId}`, { method: 'PATCH', body: payload }),
+    update: (
+      businessId: string,
+      payload: { name?: string; currency?: string; business_model?: BusinessModel },
+    ) => request<Business>(`/businesses/${businessId}`, { method: 'PATCH', body: payload }),
     remove: (businessId: string) =>
       request<void>(`/businesses/${businessId}`, { method: 'DELETE' }),
     members: (businessId: string) => request<Member[]>(`/businesses/${businessId}/members`),
@@ -430,6 +438,23 @@ export const api = {
         `/businesses/${businessId}/products/${productId}/stock-movements`,
         { method: 'POST', body: payload },
       ),
+  },
+  services: {
+    list: (
+      businessId: string,
+      params: { search?: string; include_inactive?: boolean } = {},
+    ) => request<Service[]>(`/businesses/${businessId}/services${queryString(params)}`),
+    get: (businessId: string, serviceId: string) =>
+      request<Service>(`/businesses/${businessId}/services/${serviceId}`),
+    create: (businessId: string, payload: ServiceInput) =>
+      request<Service>(`/businesses/${businessId}/services`, { method: 'POST', body: payload }),
+    update: (businessId: string, serviceId: string, payload: Partial<ServiceInput> & { is_active?: boolean }) =>
+      request<Service>(`/businesses/${businessId}/services/${serviceId}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+    deactivate: (businessId: string, serviceId: string) =>
+      request<void>(`/businesses/${businessId}/services/${serviceId}`, { method: 'DELETE' }),
   },
   sales: {
     list: (

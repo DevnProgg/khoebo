@@ -126,6 +126,7 @@ def _sale_items(db: Session, business_id: uuid.UUID, start: date | None, end: da
         (
             reference,
             item.product_name,
+            "Service" if item.service_id is not None else "Product",
             _amount(item.quantity),
             _amount(item.unit_price),
             _amount(item.unit_cost),
@@ -134,7 +135,7 @@ def _sale_items(db: Session, business_id: uuid.UUID, start: date | None, end: da
         for item, reference in db.execute(query).all()
     ]
     return (
-        ["Sale reference", "Product", "Quantity", "Unit price", "Unit cost", "Line total"],
+        ["Sale reference", "Item", "Type", "Quantity", "Unit price", "Unit cost", "Line total"],
         rows,
     )
 

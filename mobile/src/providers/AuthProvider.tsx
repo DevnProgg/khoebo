@@ -17,21 +17,26 @@ import {
   setUnauthorizedHandler,
   storeTokens,
 } from '../lib/api';
-import type { Business, User } from '../lib/types';
+import type { Business, BusinessModel, User } from '../lib/types';
 
 const ACTIVE_BUSINESS_KEY = 'khoebo_active_business';
+
+type BusinessInput = { name: string; currency: string; business_model?: BusinessModel };
+type BusinessUpdate = { name?: string; currency?: string; business_model?: BusinessModel };
 
 interface AuthContextValue {
   booting: boolean;
   user: User | null;
   businesses: Business[];
   business: Business | null;
+  hasInventory: boolean;
+  hasServices: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   register: (fullName: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshBusinesses: () => Promise<Business[]>;
-  createBusiness: (input: { name: string; currency: string }) => Promise<Business>;
-  updateBusiness: (businessId: string, input: { name?: string; currency?: string }) => Promise<Business>;
+  createBusiness: (input: BusinessInput) => Promise<Business>;
+  updateBusiness: (businessId: string, input: BusinessUpdate) => Promise<Business>;
   deleteBusiness: (businessId: string) => Promise<void>;
   selectBusiness: (businessId: string) => Promise<void>;
   updateUser: (user: User) => void;
@@ -50,6 +55,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => businesses.find((item) => item.id === activeBusinessId) ?? businesses[0] ?? null,
     [businesses, activeBusinessId],
   );
+
+  const businessModel = business?.business_model ?? 'stock';
+  const hasInventory = businessModel === 'stock' || businessModel === 'hybrid';
+  const hasServices = businessModel === 'service' || businessModel === 'hybrid';
 
   const resetSession = useCallback(async () => {
     await clearStoredTokens();
@@ -132,7 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [activeBusinessId, applyBusinesses]);
 
   const createBusiness = useCallback(
-    async (input: { name: string; currency: string }) => {
+    async (input: BusinessInput) => {
       const created = await api.businesses.create(input);
       const list = await api.businesses.list();
       await applyBusinesses(list, created.id);
@@ -142,7 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateBusiness = useCallback(
-    async (businessId: string, input: { name?: string; currency?: string }) => {
+    async (businessId: string, input: BusinessUpdate) => {
       const updated = await api.businesses.update(businessId, input);
       setBusinesses((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       return updated;
@@ -176,6 +185,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       businesses,
       business,
+      hasInventory,
+      hasServices,
       signIn,
       register,
       signOut,
@@ -191,6 +202,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       businesses,
       business,
+      hasInventory,
+      hasServices,
       signIn,
       register,
       signOut,

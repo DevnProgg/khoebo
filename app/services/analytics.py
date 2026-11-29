@@ -36,7 +36,7 @@ def overview(
         ).all()
     )
 
-    revenue = Decimal("0")
+    revenue = Decimal(0)
     cogs = Decimal("0")
     discounts = Decimal("0")
     tax_collected = Decimal("0")
@@ -60,6 +60,8 @@ def overview(
         for item in sale.items:
             item_cost = money(item.quantity * item.unit_cost)
             cogs += item_cost
+            if item.product_id is None:
+                continue
             stats = product_stats.setdefault(
                 item.product_id,
                 {

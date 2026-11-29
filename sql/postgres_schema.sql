@@ -280,5 +280,32 @@ ALTER TABLE sales ADD COLUMN change_given NUMERIC(14, 2) DEFAULT 0 NOT NULL;
 
 UPDATE alembic_version SET version_num='20ac806b791a' WHERE alembic_version.version_num = 'e4353398e982';
 
+-- Running upgrade 20ac806b791a -> ef462b956a7f
+
+CREATE TABLE services (
+    id UUID NOT NULL,
+    business_id UUID NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    unit_price NUMERIC(14, 2) NOT NULL,
+    is_active BOOLEAN NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT (CURRENT_TIMESTAMP) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT (CURRENT_TIMESTAMP) NOT NULL,
+    CONSTRAINT pk_services PRIMARY KEY (id),
+    CONSTRAINT fk_services_business_id_businesses FOREIGN KEY(business_id) REFERENCES businesses (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_services_business_id ON services (business_id);
+
+ALTER TABLE sale_items ADD COLUMN service_id UUID;
+
+ALTER TABLE sale_items ALTER COLUMN product_id DROP NOT NULL;
+
+CREATE INDEX ix_sale_items_service_id ON sale_items (service_id);
+
+ALTER TABLE sale_items ADD CONSTRAINT fk_sale_items_service_id_services FOREIGN KEY(service_id) REFERENCES services (id) ON DELETE RESTRICT;
+
+UPDATE alembic_version SET version_num='ef462b956a7f' WHERE alembic_version.version_num = '20ac806b791a';
+
 COMMIT;
 

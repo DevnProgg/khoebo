@@ -10,6 +10,7 @@ from app.api.routes import (
     reminders,
     reports,
     sales,
+    services,
     users,
 )
 
@@ -19,6 +20,7 @@ api_router.include_router(users.router)
 api_router.include_router(businesses.router)
 api_router.include_router(inventory.router)
 api_router.include_router(sales.router)
+api_router.include_router(services.router)
 api_router.include_router(accounting.router)
 api_router.include_router(reports.router)
 api_router.include_router(exports.router)

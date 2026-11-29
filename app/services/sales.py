@@ -5,10 +5,12 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.capabilities import Capability, has_capability
 from app.models.business import Business
 from app.models.enums import PaymentMethod, SaleStatus, StockMovementType
 from app.models.inventory import Product
 from app.models.sales import Sale, SaleItem
+from app.models.services import Service
 from app.models.user import User
 from app.schemas.sales import SaleCreate
 from app.services.accounting import (
@@ -30,42 +32,78 @@ def _new_reference() -> str:
 
 
 def create_sale(db: Session, *, business: Business, user: User, payload: SaleCreate) -> Sale:
-    product_ids = [item.product_id for item in payload.items]
-    if len(product_ids) != len(set(product_ids)):
-        raise SaleError("Each product may only appear once per sale")
+    product_items = [item for item in payload.items if item.product_id is not None]
+    service_items = [item for item in payload.items if item.service_id is not None]
 
-    products = db.scalars(
-        select(Product)
-        .where(Product.business_id == business.id, Product.id.in_(product_ids))
-        .with_for_update()
-    ).all()
-    products_by_id = {product.id: product for product in products}
+    if product_items and not has_capability(business.business_model, Capability.inventory):
+        raise SaleError("This business cannot sell products")
+    if service_items and not has_capability(business.business_model, Capability.services):
+        raise SaleError("This business cannot sell services")
 
-    missing = [str(pid) for pid in product_ids if pid not in products_by_id]
-    if missing:
-        raise SaleError("One or more products do not exist in this business")
+    products_by_id: dict[uuid.UUID, Product] = {}
+    if product_items:
+        product_ids = [item.product_id for item in product_items]
+        if len(product_ids) != len(set(product_ids)):
+            raise SaleError("Each product may only appear once per sale")
+        products = db.scalars(
+            select(Product)
+            .where(Product.business_id == business.id, Product.id.in_(product_ids))
+            .with_for_update()
+        ).all()
+        products_by_id = {product.id: product for product in products}
 
-    for product in products:
-        if not product.is_active:
-            raise SaleError(f"Product {product.name} is inactive")
+        missing = [str(pid) for pid in product_ids if pid not in products_by_id]
+        if missing:
+            raise SaleError("One or more products do not exist in this business")
+        for product in products:
+            if not product.is_active:
+                raise SaleError(f"Product {product.name} is inactive")
+
+    services_by_id: dict[uuid.UUID, Service] = {}
+    if service_items:
+        service_ids = [item.service_id for item in service_items]
+        if len(service_ids) != len(set(service_ids)):
+            raise SaleError("Each service may only appear once per sale")
+        services = db.scalars(
+            select(Service)
+            .where(Service.business_id == business.id, Service.id.in_(service_ids))
+            .with_for_update()
+        ).all()
+        services_by_id = {service.id: service for service in services}
+
+        missing = [str(sid) for sid in service_ids if sid not in services_by_id]
+        if missing:
+            raise SaleError("One or more services do not exist in this business")
+        for service in services:
+            if not service.is_active:
+                raise SaleError(f"Service {service.name} is inactive")
 
     items: list[SaleItem] = []
     subtotal = Decimal("0")
     for item_data in payload.items:
-        product = products_by_id[item_data.product_id]
+        if item_data.product_id is not None:
+            product = products_by_id[item_data.product_id]
+            name, default_price, cost = product.name, product.unit_price, product.cost_price
+            product_id, service_id = product.id, None
+        else:
+            service = services_by_id[item_data.service_id]
+            name, default_price, cost = service.name, service.unit_price, Decimal("0")
+            product_id, service_id = None, service.id
+
         quantity = Decimal(item_data.quantity)
         unit_price = (
-            money(item_data.unit_price) if item_data.unit_price is not None else money(product.unit_price)
+            money(item_data.unit_price) if item_data.unit_price is not None else money(default_price)
         )
         line_total = money(quantity * unit_price)
         subtotal += line_total
         items.append(
             SaleItem(
-                product_id=product.id,
-                product_name=product.name,
+                product_id=product_id,
+                service_id=service_id,
+                product_name=name,
                 quantity=quantity,
                 unit_price=unit_price,
-                unit_cost=money(product.cost_price),
+                unit_cost=money(cost),
                 line_total=line_total,
             )
         )
@@ -80,9 +118,7 @@ def create_sale(db: Session, *, business: Business, user: User, payload: SaleCre
     total = money(taxable + tax_amount)
 
     if payload.payment_method == PaymentMethod.cash:
-        amount_paid = (
-            money(payload.amount_paid) if payload.amount_paid is not None else None
-        )
+        amount_paid = money(payload.amount_paid) if payload.amount_paid is not None else None
         if amount_paid is None or amount_paid < total:
             raise SaleError("Amount received is less than the total due")
         change_given = money(amount_paid - total)
@@ -111,6 +147,8 @@ def create_sale(db: Session, *, business: Business, user: User, payload: SaleCre
     db.flush()
 
     for item in sale.items:
+        if item.product_id is None:
+            continue
         product = products_by_id[item.product_id]
         try:
             apply_stock_movement(
@@ -145,14 +183,19 @@ def refund_sale(db: Session, *, sale: Sale, user: User) -> Sale:
     sale.refunded_at = datetime.now(timezone.utc)
     db.flush()
 
-    products = db.scalars(
-        select(Product)
-        .where(Product.business_id == sale.business_id, Product.id.in_([i.product_id for i in sale.items]))
-        .with_for_update()
-    ).all()
-    products_by_id = {product.id: product for product in products}
+    product_ids = [item.product_id for item in sale.items if item.product_id is not None]
+    products_by_id: dict[uuid.UUID, Product] = {}
+    if product_ids:
+        products = db.scalars(
+            select(Product)
+            .where(Product.business_id == sale.business_id, Product.id.in_(product_ids))
+            .with_for_update()
+        ).all()
+        products_by_id = {product.id: product for product in products}
 
     for item in sale.items:
+        if item.product_id is None:
+            continue
         product = products_by_id.get(item.product_id)
         if product is None:
             raise SaleError("Cannot refund: a product on this sale no longer exists")

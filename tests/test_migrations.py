@@ -31,6 +31,7 @@ def test_migrations_upgrade_and_downgrade(tmp_path) -> None:
         "journal_lines",
         "expenses",
         "reminders",
+        "services",
         "alembic_version",
     }.issubset(tables)
     engine.dispose()

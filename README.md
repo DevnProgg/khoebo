@@ -20,12 +20,16 @@ get reminded about what needs attention.
   JWT access tokens, rotating refresh tokens (hashed at rest and revocable),
   password changes and superuser user management.
 - **Business accounts** — users can belong to multiple businesses with
-  `owner` / `admin` / `member` roles. Every business gets a seeded chart of
-  accounts.
+  `owner` / `admin` / `member` roles. Every business chooses a model: `stock`
+  (inventory only), `service` (services only) or `hybrid` (both). Every business
+  gets a seeded chart of accounts.
 - **Inventory** — products, SKU uniqueness per business, stock in/out/adjustment
   movements, a stock ledger and low-stock detection.
-- **Point of sale** — multi-line sales, discounts, tax, payment methods,
-  automatic stock deduction and refunds that restore stock.
+- **Service catalog** — named services with prices, managed like products but
+  with no stock. Available to `service` and `hybrid` businesses.
+- **Point of sale** — multi-line sales mixing products and services, discounts,
+  tax, payment methods, automatic stock deduction for product lines only, and
+  refunds that restore product stock.
 - **Double-entry bookkeeping** — every sale posts balanced journal entries (cash,
   revenue, discounts, tax payable, COGS, inventory). Expenses post automatically,
   manual journal entries are validated, and entries can be reversed.
@@ -190,7 +194,8 @@ All routes are under `/api/v1`.
 | Users | `PATCH /users/me`, `GET /users`, `PATCH /users/{id}/status` (superuser) |
 | Businesses | CRUD `/businesses`, `/businesses/{id}/members` |
 | Inventory | `/businesses/{id}/products`, `/products/low-stock`, `/products/{pid}/stock-movements` |
-| Sales | `/businesses/{id}/sales`, `/sales/{sid}/refund` |
+| Services | `/businesses/{id}/services` (`service` / `hybrid` businesses only) |
+| Sales | `/businesses/{id}/sales`, `/sales/{sid}/refund` — items reference either `product_id` or `service_id` |
 | Accounting | `/businesses/{id}/accounts`, `/journal-entries`, `/expenses` |
 | Reports | `/businesses/{id}/reports/trial-balance`, `/income-statement`, `/inventory-valuation`, `/sales-summary` |
 | Exports | `GET /businesses/{id}/exports` (catalog), `GET /businesses/{id}/exports/{dataset}?format=pdf\|xlsx` — optional `start_date` / `end_date`; `all` bundles every dataset |
@@ -224,12 +229,13 @@ A completed sale posts, in one balanced entry:
 
 - Debit Cash for the amount paid
 - Debit Sales Discounts for any discount
-- Debit COGS for the cost of items sold
-- Credit Sales Revenue for the subtotal
+- Debit COGS for the cost of **products** sold
+- Credit Sales Revenue for the subtotal (products and services)
 - Credit Tax Payable for collected tax
-- Credit Inventory for COGS
+- Credit Inventory for product COGS
 
-Refunds reverse the original entry and return stock.
+Service lines have no cost and never post COGS or inventory effects. Refunds
+reverse the original entry and return product stock only.
 
 ---
 
